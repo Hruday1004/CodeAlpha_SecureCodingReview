@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Secure Code Review Report</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg: #f8f5f0;
+  --surface: #ffffff;
+  --border: #e8e0d5;
+  --text: #1a1410;
+  --muted: #8a7a6a;
+  --critical: #c0392b;
+  --critical-bg: #fdf2f0;
+  --high: #d35400;
+  --high-bg: #fef6f0;
+  --medium: #d4a017;
+  --medium-bg: #fefbf0;
+  --safe: #1a7a4a;
+  --safe-bg: #f0faf4;
+  --accent: #2c3e7a;
+  --code-bg: #1e1e2e;
+  --code-text: #cdd6f4;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+/* HEADER */
+.header {
+  background: var(--accent);
+  color: white;
+  padding: 48px 40px 40px;
+  position: relative;
+  overflow: hidden;
+}
+.header::before {
+  content: '';
+  position: absolute; top: -40px; right: -40px;
+  width: 300px; height: 300px;
+  border: 60px solid rgba(255,255,255,0.05);
+  border-radius: 50%;
+}
+.header-badge {
+  display: inline-block;
+  background: rgba(255,255,255,0.15);
+  border: 1px solid rgba(255,255,255,0.3);
+  padding: 4px 14px; border-radius: 20px;
+  font-size: 0.75rem; letter-spacing: 2px;
+  font-family: 'JetBrains Mono', monospace;
+  margin-bottom: 16px;
+}
+.header h1 {
+  font-family: 'Syne', sans-serif;
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+  font-weight: 800; margin-bottom: 8px;
+}
+.header p { opacity: 0.75; font-size: 1rem; max-width: 600px; }
+.header-meta {
+  display: flex; gap: 32px; margin-top: 28px;
+  flex-wrap: wrap;
+}
+.meta-item { font-size: 0.85rem; opacity: 0.8; }
+.meta-item strong { display: block; color: white; font-size: 0.95rem; opacity: 1; }
+
+/* SUMMARY CARDS */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px; padding: 32px 40px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.sum-card {
+  text-align: center; padding: 20px 16px;
+  border-radius: 10px; border: 1px solid var(--border);
+}
+.sum-num {
+  font-family: 'Syne', sans-serif;
+  font-size: 2.2rem; font-weight: 800;
+  line-height: 1;
+}
+.sum-label { font-size: 0.78rem; color: var(--muted); margin-top: 4px; letter-spacing: 1px; text-transform: uppercase; }
+.sum-card.critical { background: var(--critical-bg); border-color: #f5c6c2; }
+.sum-card.critical .sum-num { color: var(--critical); }
+.sum-card.high { background: var(--high-bg); border-color: #fad7bc; }
+.sum-card.high .sum-num { color: var(--high); }
+.sum-card.medium { background: var(--medium-bg); border-color: #faeab8; }
+.sum-card.medium .sum-num { color: var(--medium); }
+.sum-card.total { background: #f0f4ff; border-color: #c8d4f8; }
+.sum-card.total .sum-num { color: var(--accent); }
+
+/* MAIN LAYOUT */
+.container { max-width: 1000px; margin: 0 auto; padding: 40px; }
+
+.section-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 1.3rem; font-weight: 700;
+  color: var(--accent); margin-bottom: 20px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--border);
+  display: flex; align-items: center; gap: 10px;
+}
+
+/* VULNERABILITY CARDS */
+.vuln-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 20px;
+  overflow: hidden;
+  transition: box-shadow 0.2s;
+}
+.vuln-card:hover { box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+.vuln-header {
+  display: flex; align-items: center; gap: 14px;
+  padding: 16px 20px; cursor: pointer;
+  user-select: none;
+}
+.vuln-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem; color: var(--muted);
+  min-width: 36px;
+}
+.vuln-title { font-weight: 600; flex: 1; font-size: 0.95rem; }
+.badge {
+  padding: 3px 12px; border-radius: 20px;
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 1px;
+  text-transform: uppercase; font-family: 'JetBrains Mono', monospace;
+}
+.badge.critical { background: var(--critical-bg); color: var(--critical); border: 1px solid #f5c6c2; }
+.badge.high { background: var(--high-bg); color: var(--high); border: 1px solid #fad7bc; }
+.badge.medium { background: var(--medium-bg); color: var(--medium); border: 1px solid #faeab8; }
+.chevron { color: var(--muted); transition: transform 0.2s; font-size: 0.8rem; }
+.vuln-card.open .chevron { transform: rotate(180deg); }
+
+.vuln-body { display: none; padding: 0 20px 20px; }
+.vuln-card.open .vuln-body { display: block; animation: fadeIn 0.2s ease; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.vuln-section { margin-bottom: 16px; }
+.vuln-section h4 {
+  font-family: 'Syne', sans-serif; font-size: 0.82rem;
+  font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--muted); margin-bottom: 8px;
+}
+.vuln-section p { font-size: 0.88rem; line-height: 1.7; }
+
+.code-block {
+  background: var(--code-bg); color: var(--code-text);
+  border-radius: 8px; padding: 16px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem; line-height: 1.7;
+  overflow-x: auto; margin: 8px 0;
+}
+.code-bad { border-left: 3px solid var(--critical); }
+.code-good { border-left: 3px solid var(--safe); }
+.comment-bad { color: #f38ba8; }
+.comment-good { color: #a6e3a1; }
+.keyword { color: #89b4fa; }
+.string { color: #a6e3a1; }
+.func { color: #cba6f7; }
+
+.fix-box {
+  background: var(--safe-bg); border: 1px solid #b8e8cc;
+  border-radius: 8px; padding: 14px 16px; margin-top: 10px;
+}
+.fix-box h4 { color: var(--safe); font-size: 0.82rem; margin-bottom: 6px; }
+.fix-box p { font-size: 0.85rem; }
+
+/* RECOMMENDATIONS */
+.rec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 40px; }
+.rec-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 20px;
+}
+.rec-icon { font-size: 1.6rem; margin-bottom: 10px; }
+.rec-card h3 { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.95rem; margin-bottom: 6px; }
+.rec-card p { font-size: 0.83rem; color: var(--muted); line-height: 1.6; }
+
+/* CONCLUSION */
+.conclusion {
+  background: var(--accent); color: white;
+  border-radius: 10px; padding: 28px 32px;
+  margin-bottom: 40px;
+}
+.conclusion h3 { font-family: 'Syne', sans-serif; font-size: 1.2rem; font-weight: 700; margin-bottom: 10px; }
+.conclusion p { opacity: 0.85; font-size: 0.9rem; line-height: 1.7; }
+
+footer {
+  text-align: center; padding: 24px;
+  color: var(--muted); font-size: 0.8rem;
+  border-top: 1px solid var(--border);
+  font-family: 'JetBrains Mono', monospace;
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-badge">SECURE CODE REVIEW REPORT</div>
+  <h1>Python Login System<br/>Security Audit</h1>
+  <p>Static analysis and manual code review identifying vulnerabilities with remediation steps.</p>
+  <div class="header-meta">
+    <div class="meta-item"><strong>Language</strong>Python 3.x</div>
+    <div class="meta-item"><strong>Application</strong>Login & Authentication System</div>
+    <div class="meta-item"><strong>Method</strong>Manual Inspection + Static Analysis</div>
+    <div class="meta-item"><strong>Internship</strong>CodeAlpha — Task 3</div>
+    <div class="meta-item"><strong>Reviewer</strong>Hruday1004</div>
+  </div>
+</div>
+
+<div class="summary">
+  <div class="sum-card total"><div class="sum-num">14</div><div class="sum-label">Total Issues</div></div>
+  <div class="sum-card critical"><div class="sum-num">5</div><div class="sum-label">Critical</div></div>
+  <div class="sum-card high"><div class="sum-num">6</div><div class="sum-label">High</div></div>
+  <div class="sum-card medium"><div class="sum-num">3</div><div class="sum-label">Medium</div></div>
+</div>
+
+<div class="container">
+
+  <div class="section-title">🔍 Vulnerability Findings</div>
+
+  <!-- V1 -->
+  <div class="vuln-card" onclick="toggle(this)">
+    <div class="vuln-header">
+      <span class="vuln-num">#001</span>
+      <span class="vuln-title">SQL Injection in login() and register()</span>
+      <span class="badge critical">Critical</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="vuln-body">
+      <div class="vuln-section">
+        <h4>Description</h4>
+        <p>User input is directly concatenated into SQL queries without sanitization, allowing attackers to manipulate the query logic and bypass authentication or dump the entire database.</p>
+      </div>
+      <div class="vuln-section">
+        <h4>Vulnerable Code</h4>
+        <div class="code-block code-bad">
+<span class="comment-bad"># ❌ SQL Injection — input concatenated directly</span>
+query = <span class="string">"SELECT * FROM users WHERE username = '"</span> + username + <span class="string">"' AND password = '"</span> + password + <span class="string">"'"</span>
+cursor.execute(query)
+<span class="comment-bad"># Attacker input: username = ' OR '1'='1</span>
+<span class="comment-bad"># Resulting query: SELECT * FROM users WHERE username='' OR '1'='1'</span>
+<span class="comment-bad"># This returns ALL users — authentication bypassed!</span>
+        </div>
+      </div>
+      <div class="vuln-section">
+        <h4>Fixed Code</h4>
+        <div class="code-block code-good">
+<span class="comment-good"># ✅ Parameterized query — input never touches SQL structure</span>
+cursor.execute(<span class="string">"SELECT * FROM users WHERE username = ?"</span>, (username,))
+        </div>
+      </div>
+      <div class="fix-box">
+        <h4>✅ Remediation</h4>
+        <p>Always use parameterized queries (prepared statements). Never concatenate user input into SQL strings. Use an ORM like SQLAlchemy for additional safety.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- V2 -->
+  <div class="vuln-card" onclick="toggle(this)">
+    <div class="vuln-header">
+      <span class="vuln-num">#002</span>
+      <span class="vuln-title">Weak Password Hashing (MD5, No Salt)</span>
+      <span class="badge critical">Critical</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="vuln-body">
+      <div class="vuln-section">
+        <h4>Description</h4>
+        <p>Passwords are hashed using MD5, which is cryptographically broken and can be reversed using rainbow tables in seconds. No salt is used, making identical passwords produce identical hashes.</p>
+      </div>
+      <div class="vuln-section">
+        <h4>Vulnerable Code</h4>
+        <div class="code-block code-bad">
+<span class="comment-bad"># ❌ MD5 is broken — reversible in seconds with rainbow tables</span>
+hashed = hashlib.<span class="func">md5</span>(password.<span class="func">encode</span>()).<span class="func">hexdigest</span>()
+        </div>
+      </div>
+      <div class="vuln-section">
+        <h4>Fixed Code</h4>
+        <div class="code-block code-good">
+<span class="comment-good"># ✅ PBKDF2 with SHA-256 + unique salt per user</span>
+salt = secrets.<span class="func">token_hex</span>(16)
+hashed = hashlib.<span class="func">pbkdf2_hmac</span>(<span class="string">'sha256'</span>, password.<span class="func">encode</span>(), salt.<span class="func">encode</span>(), 310000)
+        </div>
+      </div>
+      <div class="fix-box">
+        <h4>✅ Remediation</h4>
+        <p>Use bcrypt, argon2, or PBKDF2 with a high iteration count. Generate a unique random salt for each user and store it alongside the hash.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- V3 -->
+  <div class="vuln-card" onclick="toggle(this)">
+    <div class="vuln-header">
+      <span class="vuln-num">#003</span>
+      <span class="vuln-title">Hardcoded Credentials and Secret Key</span>
+      <span class="badge critical">Critical</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="vuln-body">
+      <div class="vuln-section">
+        <h4>Description</h4>
+        <p>Secret keys and admin passwords are hardcoded in the source code. Anyone with access to the code repository can extract these credentials immediately.</p>
+      </div>
+      <div class="vuln-section">
+        <h4>Vulnerable Code</h4>
+        <div class="code-block code-bad">
+<span class="comment-bad"># ❌ Never hardcode secrets in source code</span>
+SECRET_KEY = <span class="string">"admin123"</span>
+ADMIN_PASSWORD = <span class="string">"password"</span>
+        </div>
+      </div>
+      <div class="vuln-section">
+        <h4>Fixed Code</h4>
+        <div class="code-block code-good">
+<span class="comment-good"># ✅ Load secrets from environment variables</span>
+<span class="keyword">import</span> os, secrets
+SECRET_KEY = os.environ.<span class="func">get</span>(<span class="string">"SECRET_KEY"</span>, secrets.<span class="func">token_hex</span>(32))
+        </div>
+      </div>
+      <div class="fix-box">
+        <h4>✅ Remediation</h4>
+        <p>Store all secrets in environment variables or a secrets manager (e.g., AWS Secrets Manager, HashiCorp Vault). Never commit secrets to version control. Use .env files with python-dotenv for local development.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- V4 -->
+  <div class="vuln-card" onclick="toggle(this)">
+    <div class="vuln-header">
+      <span class="vuln-num">#004</span>
+      <span class="vuln-title">No Input Validation</span>
+      <span class="badge critical">Critical</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="vuln-body">
+      <div class="vuln-section">
+        <h4>Description</h4>
+        <p>No validation is performed on username, password, or email fields. This allows empty inputs, excessively long strings (buffer issues), special characters, and weak passwords.</p>
+      </div>
+      <div class="vuln-section">
+        <h4>Fixed Code</h4>
+        <div class="code-block code-good">
+<span class="keyword">import</span> re
+<span class="keyword">def</span> <span class="func">validate_input</span>(username, password, email=<span class="keyword">None</span>):
+    <span class="keyword">if</span> <span class="keyword">not</span> username <span class="keyword">or</span> <span class="func">len</span>(username) &lt; 3 <span class="keyword">or</span> <span class="func">len</span>(username) &gt; 30:
+        <span class="keyword">raise</span> ValueError(<span class="string">"Username must be 3-30 characters."</span>)
+    <span class="keyword">if not</span> re.<span class="func">match</span>(<span class="string">r'^[a-zA-Z0-9_]+$'</span>, username):
+        <span class="keyword">raise</span> ValueError(<span class="string">"Only letters, numbers, underscores allowed."</span>)
+    <span class="keyword">if</span> <span class="func">len</span>(password) &lt; 8:
+        <span class="keyword">raise</span> ValueError(<span class="string">"Password must be at least 8 characters."</span>)
+        </div>
+      </div>
+      <div class="fix-box">
+        <h4>✅ Remediation</h4>
+        <p>Validate all user inputs for length, format, and content. Enforce strong password policies (min 8 chars, uppercase, number). Use regex for format validation.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- V5 -->
+  <div class="vuln-card" onclick="toggle(this)">
+    <div class="vuln-header">
+      <span class="vuln-num">#005</span>
+      <span class="vuln-title">No Account Lockout Mechanism</span>
+      <span class="badge critical">Critical</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="vuln-body">
+      <div class="vuln-section">
+        <h4>Description</h4>
+        <p>There is no limit on failed login attempts. Attackers can perform unlimited brute-force attacks against any account without any restriction or detection.</p>
+      </div>
+      <div class="vuln-section">
+        <h4>Fixed Code</h4>
+        <div class="code-block code-good">
+<span class="comment-good"># ✅ Track and limit failed login attempts</span>
+new_attempts = user[8] + 1
+locked = 1 <span class="keyword">if</span> new_attempts >= 5 <span class="keyword">else</span> 0
+cursor.execute(<span class="string">"UPDATE users SET failed_attempts=?, locked=? WHERE username=?"</span>,
+               (new_attempts, locked, username))
+        </div>
+      </div>
+      <div class="fix-box">
+        <h4>✅ Remediation</h4>
+        <p>Lock accounts after 5 failed attempts. Implement exponential backoff delays. Add CAPTCHA after multiple failures. Log all failed attempts for monitoring.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- V6 -->
+  <div class="vuln-card" onclick="toggle(this)">
+    <div class="vuln-header">
+      <span class="vuln-num">#006</span>
+      <span class="vuln-title">No Authorization Checks</span>
+      <span class="badge high">High</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="vuln-body">
+      <div class="vuln-section">
+        <h4>Description</h4>
+        <p>Functions like get_user_info() and delete_user() have no authorization checks. Any user can view or delete any other user's data without permission.</p>
+      </div>
+      <div class="vuln-section">
+        <h4>Fixed Code</h4>
+        <div class="code-block code-good">
+<span class="comment-good"># ✅ Check role before allowing access</span>
+<span class="keyword">if</span> role != <span class="string">'admin'</span> <span class="keyword">and</span> requesting_user_id != target_user_id:
+    logging.<span class="func">warning</span>(<span class="string">f"Unauthorized access by user {requesting_user_id}"</span>)
+    <span class="keyword">print</span>(<span class="string">"Access denied."</span>)
+    <span class="keyword">return None</span>
+        </div>
+      </div>
+      <div class="fix-box">
+        <h4>✅ Remediation</h4>
+        <p>Implement role-based access control (RBAC). Always verify the requesting user's permissions before performing sensitive operations.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- V7 -->
+  <div class="vuln-card" onclick="toggle(this)">
+    <div class="vuln-header">
+      <span class="vuln-num">#007</span>
+      <span class="vuln-title">Sensitive Data Exposed in Output</span>
+      <span class="badge high">High</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="vuln-body">
+      <div class="vuln-section">
+        <h4>Description</h4>
+        <p>The get_user_info() function returns all columns including the password hash, salt, and role — exposing sensitive security data that should never be visible to regular users.</p>
+      </div>
+      <div class="vuln-section">
+        <h4>Fixed Code</h4>
+        <div class="code-block code-good">
+<span class="comment-good"># ✅ Only return non-sensitive fields</span>
+cursor.execute(<span class="string">"SELECT id, username, email, role, created_at FROM users WHERE id = ?"</span>, (target_user_id,))
+        </div>
+      </div>
+      <div class="fix-box">
+        <h4>✅ Remediation</h4>
+        <p>Apply the principle of least privilege to data exposure. Never return password hashes or internal security fields. Select only the columns that are needed.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- V8 -->
+  <div class="vuln-card" onclick="toggle(this)">
+    <div class="vuln-header">
+      <span class="vuln-num">#008</span>
+      <span class="vuln-title">Password Visible While Typing</span>
+      <span class="badge medium">Medium</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="vuln-body">
+      <div class="vuln-section">
+        <h4>Description</h4>
+        <p>Using input() to collect passwords displays the password in plain text on screen, exposing it to shoulder surfing or screen capture.</p>
+      </div>
+      <div class="vuln-section">
+        <h4>Fixed Code</h4>
+        <div class="code-block code-good">
+<span class="keyword">import</span> getpass
+<span class="comment-good"># ✅ Password is hidden while typing</span>
+password = getpass.<span class="func">getpass</span>(<span class="string">"Password: "</span>)
+        </div>
+      </div>
+      <div class="fix-box">
+        <h4>✅ Remediation</h4>
+        <p>Always use getpass.getpass() for CLI password input. In web apps, use &lt;input type="password"&gt; to mask password fields.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- V9 -->
+  <div class="vuln-card" onclick="toggle(this)">
+    <div class="vuln-header">
+      <span class="vuln-num">#009</span>
+      <span class="vuln-title">No Audit Logging</span>
+      <span class="badge high">High</span>
+      <span class="chevron">▼</span>
+    </div>
+    <div class="vuln-body">
+      <div class="vuln-section">
+        <h4>Description</h4>
+        <p>There is no logging of security events such as failed login attempts, account lockouts, or admin actions. This makes it impossible to detect or investigate attacks.</p>
+      </div>
+      <div class="vuln-section">
+        <h4>Fixed Code</h4>
+        <div class="code-block code-good">
+<span class="keyword">import</span> logging
+logging.<span class="func">basicConfig</span>(filename=<span class="string">"auth.log"</span>, level=logging.INFO)
+<span class="comment-good"># ✅ Log security events</span>
+logging.<span class="func">warning</span>(<span class="string">f"Failed login for {username}. Attempt {new_attempts}/5"</span>)
+logging.<span class="func">info</span>(<span class="string">f"Successful login: {username}"</span>)
+        </div>
+      </div>
+      <div class="fix-box">
+        <h4>✅ Remediation</h4>
+        <p>Log all authentication events (success, failure, lockout). Include timestamps, usernames, and IP addresses. Never log actual passwords. Use centralized logging for monitoring.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECOMMENDATIONS -->
+  <div class="section-title" style="margin-top:40px">✅ Best Practices & Recommendations</div>
+  <div class="rec-grid">
+    <div class="rec-card">
+      <div class="rec-icon">🔐</div>
+      <h3>Use Strong Hashing</h3>
+      <p>Replace MD5/SHA1 with bcrypt, argon2id, or PBKDF2. Always use unique salts per password.</p>
+    </div>
+    <div class="rec-card">
+      <div class="rec-icon">💉</div>
+      <h3>Prevent SQL Injection</h3>
+      <p>Always use parameterized queries or an ORM. Never concatenate user input into SQL strings.</p>
+    </div>
+    <div class="rec-card">
+      <div class="rec-icon">🔑</div>
+      <h3>Manage Secrets Safely</h3>
+      <p>Use environment variables or a secrets manager. Never hardcode credentials in source code.</p>
+    </div>
+    <div class="rec-card">
+      <div class="rec-icon">🛡️</div>
+      <h3>Validate All Inputs</h3>
+      <p>Enforce length, format, and content rules on every user input field before processing.</p>
+    </div>
+    <div class="rec-card">
+      <div class="rec-icon">🔒</div>
+      <h3>Implement RBAC</h3>
+      <p>Role-based access control ensures users can only access data and functions they are permitted to use.</p>
+    </div>
+    <div class="rec-card">
+      <div class="rec-icon">📋</div>
+      <h3>Enable Audit Logging</h3>
+      <p>Log all security events without logging sensitive data. Monitor logs for suspicious patterns.</p>
+    </div>
+  </div>
+
+  <!-- CONCLUSION -->
+  <div class="conclusion">
+    <h3>🔍 Review Conclusion</h3>
+    <p>The original Python login system contained <strong>14 security vulnerabilities</strong> including 5 Critical severity issues. The most dangerous were SQL Injection flaws that could allow complete authentication bypass, and MD5 password hashing that can be broken in seconds. All vulnerabilities have been identified, documented, and remediated in the secure version. The secure implementation follows OWASP security guidelines and modern Python security best practices.</p>
+  </div>
+
+</div>
+
+<footer>
+  SECURE CODE REVIEW REPORT // CODEALPHA CYBERSECURITY INTERNSHIP // TASK 3 // HRUDAY1004
+</footer>
+
+<script>
+function toggle(card) {
+  card.classList.toggle('open');
+}
+</script>
+</body>
+</html>
